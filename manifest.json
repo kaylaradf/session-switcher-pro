@@ -1,0 +1,56 @@
+{
+  "manifest_version": 3,
+  "name": "Session Switcher Pro",
+  "version": "2.2.0",
+  "description": "macOS Tahoe Liquid Glass sidebar & popup session switcher supporting cross-domain SSO groups (Meta & Muse), CHIPS cookies, IndexedDB, JWT tools & atomic pre-boot restore.",
+  "minimum_chrome_version": "119",
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "tabs",
+    "cookies",
+    "scripting",
+    "browsingData",
+    "alarms",
+    "sidePanel",
+    "contextMenus"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background/index.js"
+  },
+  "side_panel": {
+    "default_path": "sidepanel/index.html"
+  },
+  "action": {
+    "default_title": "Session Switcher Pro",
+    "default_icon": {
+      "16": "assets/icons/icon-16.png",
+      "32": "assets/icons/icon-32.png",
+      "48": "assets/icons/icon-48.png",
+      "128": "assets/icons/icon-128.png"
+    }
+  },
+  "icons": {
+    "16": "assets/icons/icon-16.png",
+    "32": "assets/icons/icon-32.png",
+    "48": "assets/icons/icon-48.png",
+    "128": "assets/icons/icon-128.png"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "Open Session Switcher Pro"
+    },
+    "quick-swap-previous": {
+      "suggested_key": {
+        "default": "Alt+Shift+Q"
+      },
+      "description": "Quick swap to previous account on current site"
+    }
+  }
+}

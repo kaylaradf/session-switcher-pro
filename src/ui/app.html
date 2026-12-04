@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Session Switcher Pro</title>
+    <link rel="stylesheet" href="../ui/style.css" />
+  </head>
+  <body data-surface="{{SURFACE}}">
+    <div class="tahoe-shell">
+      <header class="glass-header">
+        <div class="header-top">
+          <div class="site-identity">
+            <div class="app-emblem" aria-hidden="true">
+              <img src="../assets/icons/icon-32.png" alt="" />
+            </div>
+            <div class="site-headings">
+              <div class="site-title-row">
+                <h1 id="siteTitle" class="site-title">Loading…</h1>
+                <span id="incognitoBadge" class="pill-badge pill-incognito hidden">Private</span>
+              </div>
+              <button id="scopePillBtn" class="scope-capsule" title="Configure site scope &amp; SSO groups">
+                <span id="scopePillText">Resolving scope…</span>
+                <span id="scopeChevron" class="icon-inline"></span>
+              </button>
+            </div>
+          </div>
+
+          <div class="toolbar-cluster">
+            <button id="quickSwapBtn" class="glass-icon-btn" title="Quick Swap previous account (Alt+Shift+Q)" disabled></button>
+            <button id="dockSidebarBtn" class="glass-icon-btn popup-only" title="Open in Chrome Side Panel"></button>
+            <button id="settingsBtn" class="glass-icon-btn" title="Preferences"></button>
+            <div class="menu-wrap">
+              <button id="menuBtn" class="glass-icon-btn" title="More actions"></button>
+              <div id="menuDropdown" class="glass-popover">
+                <button id="exportImportBtn" class="popover-item">Encrypted Backup…</button>
+                <button id="manageGroupsBtn" class="popover-item">SSO Site Groups…</button>
+                <button id="checkUpdatesMenuBtn" class="popover-item">Check for Updates…</button>
+                <button id="clearSessionsBtn" class="popover-item danger-text">Clear Sessions…</button>
+                <div class="popover-sep"></div>
+                <button id="aboutBtn" class="popover-item">About Session Switcher Pro</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <nav class="segmented-control" role="tablist" aria-label="Workspace view">
+          <button class="seg-btn active" data-tab="site" role="tab" aria-selected="true">This Site</button>
+          <button class="seg-btn" data-tab="all" role="tab" aria-selected="false">All Sites</button>
+          <button class="seg-btn" data-tab="tools" role="tab" aria-selected="false">Tools</button>
+        </nav>
+      </header>
+
+      <div id="updateBanner" class="update-banner hidden" role="status">
+        <div class="update-banner-main">
+          <span class="update-dot"></span>
+          <span id="updateBannerText">Update available</span>
+        </div>
+        <div class="toast-actions">
+          <button id="updateBannerOpenBtn" class="toast-undo">View</button>
+          <button id="updateBannerDismissBtn" class="toast-close" aria-label="Dismiss">&times;</button>
+        </div>
+      </div>
+
+      <div id="toastBanner" class="glass-toast hidden" role="status">
+        <span id="toastMessage" class="toast-text"></span>
+        <div class="toast-actions">
+          <button id="toastUndoBtn" class="toast-undo hidden">Undo</button>
+          <button id="toastCloseBtn" class="toast-close" aria-label="Dismiss">&times;</button>
+        </div>
+      </div>
+
+      <div id="loadingOverlay" class="glass-progress hidden">
+        <div class="tahoe-spinner"></div>
+        <span id="loadingText">Applying isolated session…</span>
+      </div>
+
+      <main class="workspace-scroll">
+        <!-- TAB 1: THIS SITE -->
+        <section id="viewSite" class="tab-view active">
+          <div id="telemetryRow" class="telemetry-strip">
+            <div class="telemetry-chips">
+              <span class="chip" id="chipCookies">Cookies 0</span>
+              <span class="chip" id="chipLS">LS 0</span>
+              <span class="chip" id="chipIDB">IDB 0</span>
+              <span class="chip" id="chipTabs">Tabs 0</span>
+            </div>
+            <button id="driftSyncPill" class="drift-pill hidden" title="Live session differs from saved snapshot — click to sync">
+              <span class="drift-dot"></span>
+              <span>Sync Changes</span>
+            </button>
+          </div>
+
+          <div id="primaryActionsRow" class="primary-actions">
+            <button id="saveBtn" class="capsule-btn capsule-primary">
+              <span id="saveBtnIcon" class="btn-svg"></span>
+              <span>Save Current</span>
+            </button>
+            <button id="newSessionBtn" class="capsule-btn capsule-glass">
+              <span id="cleanBtnIcon" class="btn-svg"></span>
+              <span>Clean Slate</span>
+            </button>
+            <button id="viewModeBtn" class="glass-icon-btn view-toggle-btn" title="Toggle List / Grid"></button>
+          </div>
+
+          <div class="spotlight-wrap">
+            <span id="searchIcon" class="spotlight-icon"></span>
+            <input
+              type="text"
+              id="searchInput"
+              class="spotlight-input"
+              placeholder="Search accounts… (keys 1–9 switch)"
+            />
+          </div>
+
+          <div id="tagFilterRow" class="tag-filter-row hidden"></div>
+
+          <div id="sessionsList" class="sessions-container"></div>
+        </section>
+
+        <!-- TAB 2: ALL SITES VAULT -->
+        <section id="viewAll" class="tab-view">
+          <div class="spotlight-wrap">
+            <span id="allSearchIcon" class="spotlight-icon"></span>
+            <input
+              type="text"
+              id="allSitesSearchInput"
+              class="spotlight-input"
+              placeholder="Search all sites, emails, tags…"
+            />
+          </div>
+
+          <div id="allSitesList" class="all-sites-list"></div>
+
+          <div id="trashBox" class="glass-section hidden">
+            <div class="section-head">
+              <span class="section-title">Recently Deleted (24h Undo)</span>
+              <button id="emptyTrashBtn" class="text-btn danger-text">Empty</button>
+            </div>
+            <div id="trashList" class="trash-list"></div>
+          </div>
+        </section>
+
+        <!-- TAB 3: LIVE TOOLS -->
+        <section id="viewTools" class="tab-view">
+          <div class="glass-section">
+            <div class="section-head">
+              <div>
+                <div class="section-title">Live Cookies &amp; Shield Lock</div>
+                <div class="section-sub" id="toolsSiteSub">Protected cookies survive Clean &amp; Switch</div>
+              </div>
+              <button id="refreshToolsBtn" class="capsule-btn capsule-glass capsule-xs">Refresh</button>
+            </div>
+            <div class="spotlight-wrap">
+              <span id="cookieSearchIcon" class="spotlight-icon"></span>
+              <input type="text" id="cookieFilterInput" class="spotlight-input" placeholder="Filter live cookies…" />
+            </div>
+            <div id="liveCookiesList" class="tools-cookies-list"></div>
+          </div>
+
+          <div class="glass-section">
+            <div class="section-head">
+              <div>
+                <div class="section-title">JWT Token Inspector</div>
+                <div class="section-sub">Auto-detected from cookies &amp; localStorage</div>
+              </div>
+            </div>
+            <div id="liveJwtsList" class="tools-jwt-list"></div>
+          </div>
+
+          <div class="glass-section">
+            <div class="section-head">
+              <div>
+                <div class="section-title">Developer Export &amp; Quick Import</div>
+                <div class="section-sub">Copy cookies or paste JSON / Netscape / Cookie header</div>
+              </div>
+            </div>
+            <div class="dev-export-grid">
+              <button class="capsule-btn capsule-glass capsule-xs" data-dev-export="json">Copy JSON</button>
+              <button class="capsule-btn capsule-glass capsule-xs" data-dev-export="netscape">Copy Netscape</button>
+              <button class="capsule-btn capsule-glass capsule-xs" data-dev-export="header">Copy Header</button>
+              <button class="capsule-btn capsule-glass capsule-xs" data-dev-export="playwright">Playwright</button>
+            </div>
+            <textarea
+              id="rawCookieImportInput"
+              class="glass-textarea"
+              rows="3"
+              placeholder='Paste Cookie-Editor JSON, Netscape cookies.txt, or "sid=abc; xs=xyz"'
+            ></textarea>
+            <div class="inline-import-row">
+              <input type="text" id="rawImportSaveName" class="glass-input" placeholder="Optional: save as session name" />
+              <button id="rawCookieImportBtn" class="capsule-btn capsule-primary capsule-xs">Import</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- SHEET: SAVE / EDIT SESSION -->
+    <div id="sessionFormModal" class="sheet-modal">
+      <div class="sheet-backdrop" data-close-modal="sessionFormModal"></div>
+      <div class="sheet-card">
+        <div class="sheet-header">
+          <h3 id="sessionFormTitle">Save Current Session</h3>
+          <button class="sheet-close" data-close-modal="sessionFormModal">&times;</button>
+        </div>
+        <div class="sheet-body">
+          <div>
+            <label class="field-label" for="formSessionName">Account Name</label>
+            <input type="text" id="formSessionName" class="glass-input" placeholder="e.g. Work Muse" />
+          </div>
+
+          <div class="grid-2">
+            <div>
+              <label class="field-label" for="formSessionOrder">Order</label>
+              <input type="number" id="formSessionOrder" class="glass-input" min="1" value="1" />
+            </div>
+            <div>
+              <label class="field-label">Color Tag</label>
+              <div id="formColorPicker" class="color-picker"></div>
+            </div>
+          </div>
+
+          <div>
+            <label class="field-label" for="formSessionTags">Tags (comma separated)</label>
+            <input type="text" id="formSessionTags" class="glass-input" placeholder="work, meta-ads, client-a" />
+          </div>
+
+          <div>
+            <label class="field-label" for="formSessionNote">Note</label>
+            <input type="text" id="formSessionNote" class="glass-input" placeholder="Email, workspace, or role…" />
+          </div>
+
+          <label class="mac-toggle-row">
+            <span>Pin to top of list</span>
+            <input type="checkbox" id="formSessionPinned" class="mac-switch" />
+          </label>
+        </div>
+        <div class="sheet-footer">
+          <button id="formReplaceBtn" class="capsule-btn capsule-glass capsule-sm hidden">Replace Data</button>
+          <div class="spacer"></div>
+          <button class="capsule-btn capsule-glass capsule-sm" data-close-modal="sessionFormModal">Cancel</button>
+          <button id="formSubmitBtn" class="capsule-btn capsule-primary capsule-sm">Save</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SHEET: SCOPE & SSO SITE GROUPS -->
+    <div id="scopeModal" class="sheet-modal">
+      <div class="sheet-backdrop" data-close-modal="scopeModal"></div>
+      <div class="sheet-card sheet-card-lg">
+        <div class="sheet-header">
+          <h3>Scope &amp; SSO Site Groups</h3>
+          <button class="sheet-close" data-close-modal="scopeModal">&times;</button>
+        </div>
+        <div class="sheet-body">
+          <div id="currentSiteScopeSection" class="glass-section">
+            <div class="section-title">Scope for <strong id="scopeSiteLabel">this site</strong></div>
+            <div class="scope-options">
+              <label class="radio-tile" id="scopeOptGroupWrap">
+                <input type="radio" name="scopeMode" value="group" />
+                <div>
+                  <div class="radio-title">Domain Group <span id="scopeGroupNameTag" class="mini-tag"></span></div>
+                  <div class="radio-desc">Switch cookies &amp; storage across linked SSO domains together</div>
+                </div>
+              </label>
+              <label class="radio-tile">
+                <input type="radio" name="scopeMode" value="root" />
+                <div>
+                  <div class="radio-title">Root + Subdomains</div>
+                  <div class="radio-desc">Isolate root domain &amp; all subdomains (*.muse.ai)</div>
+                </div>
+              </label>
+              <label class="radio-tile">
+                <input type="radio" name="scopeMode" value="exact" />
+                <div>
+                  <div class="radio-title">Exact Host Only</div>
+                  <div class="radio-desc">Restrict cookies &amp; storage strictly to current hostname</div>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <div class="glass-section">
+            <div class="section-head">
+              <span class="section-title">Cross-Domain Groups</span>
+              <button id="addSiteGroupBtn" class="capsule-btn capsule-glass capsule-xs">+ New Group</button>
+            </div>
+            <div id="siteGroupsList" class="groups-list"></div>
+          </div>
+
+          <div id="groupEditorBox" class="glass-section hidden">
+            <div class="section-title" id="groupEditorTitle">Edit Site Group</div>
+            <input type="hidden" id="editGroupId" />
+            <label class="field-label" for="editGroupName">Group Name</label>
+            <input type="text" id="editGroupName" class="glass-input" placeholder="e.g. Meta & Muse" />
+            <label class="field-label" for="editGroupDomains">Domains (comma or newline separated)</label>
+            <textarea id="editGroupDomains" class="glass-textarea" rows="3" placeholder="muse.ai, meta.ai, meta.com, facebook.com"></textarea>
+            <div class="editor-actions">
+              <button id="cancelGroupEditBtn" class="capsule-btn capsule-glass capsule-xs">Cancel</button>
+              <button id="saveGroupEditBtn" class="capsule-btn capsule-primary capsule-xs">Save Group</button>
+            </div>
+          </div>
+        </div>
+        <div class="sheet-footer">
+          <button class="capsule-btn capsule-primary capsule-sm" data-close-modal="scopeModal">Done</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SHEET: SESSION INSPECTOR -->
+    <div id="inspectorModal" class="sheet-modal">
+      <div class="sheet-backdrop" data-close-modal="inspectorModal"></div>
+      <div class="sheet-card sheet-card-lg">
+        <div class="sheet-header">
+          <h3 id="inspectorTitle">Session Inspector</h3>
+          <button class="sheet-close" data-close-modal="inspectorModal">&times;</button>
+        </div>
+        <div class="sheet-body" id="inspectorBody"></div>
+        <div class="sheet-footer">
+          <button class="capsule-btn capsule-primary capsule-sm" data-close-modal="inspectorModal">Done</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SHEET: PREFERENCES / SETTINGS -->
+    <div id="settingsModal" class="sheet-modal">
+      <div class="sheet-backdrop" data-close-modal="settingsModal"></div>
+      <div class="sheet-card sheet-card-lg">
+        <div class="sheet-header">
+          <h3>Preferences</h3>
+          <button class="sheet-close" data-close-modal="settingsModal">&times;</button>
+        </div>
+        <div class="sheet-body">
+          <div class="glass-section">
+            <div class="grid-2">
+              <div>
+                <label class="field-label" for="setOpenMode">Default Surface</label>
+                <select id="setOpenMode" class="glass-select">
+                  <option value="sidepanel">Chrome Side Panel (Recommended)</option>
+                  <option value="popup">Classic Toolbar Popup</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="setTheme">Appearance</label>
+                <select id="setTheme" class="glass-select">
+                  <option value="system">System (Tahoe Auto)</option>
+                  <option value="light">Tahoe Light Glass</option>
+                  <option value="dark">Tahoe Dark Glass</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label class="field-label" for="setNavMode">After Switch Navigation</label>
+              <select id="setNavMode" class="glass-select">
+                <option value="origin_root">Origin Root (/)</option>
+                <option value="keep_url">Keep Current URL</option>
+                <option value="saved_url">Saved Landing URL</option>
+              </select>
+            </div>
+          </div>
+
+          <label class="mac-toggle-row">
+            <div>
+              <div class="toggle-title">Auto-save active session before switching</div>
+              <div class="toggle-desc">Preserves rotated OAuth / Meta / Muse tokens</div>
+            </div>
+            <input type="checkbox" id="setAutoSave" class="mac-switch" />
+          </label>
+
+          <label class="mac-toggle-row">
+            <div>
+              <div class="toggle-title">Capture &amp; restore IndexedDB</div>
+              <div class="toggle-desc">Required for Muse, Meta Relay &amp; client-side auth DBs</div>
+            </div>
+            <input type="checkbox" id="setCaptureIdb" class="mac-switch" />
+          </label>
+
+          <label class="mac-toggle-row">
+            <div>
+              <div class="toggle-title">Park all matching open tabs</div>
+              <div class="toggle-desc">Stops sibling tabs so beforeunload/fetch can't leak</div>
+            </div>
+            <input type="checkbox" id="setParkAllTabs" class="mac-switch" />
+          </label>
+
+          <label class="mac-toggle-row">
+            <div>
+              <div class="toggle-title">Clear Cache Storage &amp; Service Workers</div>
+              <div class="toggle-desc">Prevents stale cached HTML/auth shells after switch</div>
+            </div>
+            <input type="checkbox" id="setClearSW" class="mac-switch" />
+          </label>
+
+          <div class="grid-2">
+            <div>
+              <label class="field-label" for="setMaxIdbDb">Max Single IDB (MB)</label>
+              <input type="number" id="setMaxIdbDb" class="glass-input" min="1" max="100" />
+            </div>
+            <div>
+              <label class="field-label" for="setMaxIdbTotal">Max Total IDB (MB)</label>
+              <input type="number" id="setMaxIdbTotal" class="glass-input" min="1" max="250" />
+            </div>
+          </div>
+
+          <div class="glass-section">
+            <label class="mac-toggle-row" style="border:none;background:transparent;padding:0">
+              <div>
+                <div class="toggle-title">Auto-check GitHub Releases (OTA)</div>
+                <div class="toggle-desc">Checks every 12 hours for newer releases</div>
+              </div>
+              <input type="checkbox" id="setAutoCheckUpdates" class="mac-switch" />
+            </label>
+            <div class="inline-import-row">
+              <input type="text" id="setUpdateRepo" class="glass-input" placeholder="owner/repo" />
+              <button type="button" id="settingsCheckUpdateBtn" class="capsule-btn capsule-glass capsule-xs">Check Now</button>
+            </div>
+          </div>
+        </div>
+        <div class="sheet-footer">
+          <button class="capsule-btn capsule-glass capsule-sm" data-close-modal="settingsModal">Cancel</button>
+          <button id="saveSettingsBtn" class="capsule-btn capsule-primary capsule-sm">Save Preferences</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SHEET: ENCRYPTED EXPORT / IMPORT -->
+    <div id="exportImportModal" class="sheet-modal">
+      <div class="sheet-backdrop" data-close-modal="exportImportModal"></div>
+      <div class="sheet-card">
+        <div class="sheet-header">
+          <h3>Encrypted Backup</h3>
+          <button class="sheet-close" data-close-modal="exportImportModal">&times;</button>
+        </div>
+        <div class="sheet-body">
+          <div class="segmented-control">
+            <button id="tabExportBtn" class="seg-btn active">Export</button>
+            <button id="tabImportBtn" class="seg-btn">Import</button>
+          </div>
+
+          <div id="tabExportPane" class="subpane active">
+            <label class="field-label" for="exportScopeSelect">Sessions to export</label>
+            <select id="exportScopeSelect" class="glass-select">
+              <option value="current">Current site / group only</option>
+              <option value="all">All saved sessions</option>
+            </select>
+
+            <label class="field-label" for="exportPassphrase">AES-256-GCM Passphrase (optional)</label>
+            <input type="password" id="exportPassphrase" class="glass-input" placeholder="Leave blank for plain JSON" />
+
+            <button id="confirmExportBtn" class="capsule-btn capsule-primary full-width">Download Backup</button>
+          </div>
+
+          <div id="tabImportPane" class="subpane">
+            <label class="field-label" for="importFileInput">Backup file (v2, encrypted v2, or v1.2.0 JSON)</label>
+            <input type="file" id="importFileInput" accept=".json" class="file-input" />
+
+            <label class="field-label" for="importPassphrase">Passphrase (if encrypted)</label>
+            <input type="password" id="importPassphrase" class="glass-input" placeholder="Required only for encrypted backups" />
+
+            <button id="confirmImportBtn" class="capsule-btn capsule-primary full-width" disabled>Import Sessions</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SHEET: CONFIRM / CLEAR -->
+    <div id="confirmModal" class="sheet-modal">
+      <div class="sheet-backdrop" data-close-modal="confirmModal"></div>
+      <div class="sheet-card">
+        <div class="sheet-header">
+          <h3 id="confirmTitle">Confirm</h3>
+          <button class="sheet-close" data-close-modal="confirmModal">&times;</button>
+        </div>
+        <div class="sheet-body">
+          <p id="confirmMessage" class="confirm-msg"></p>
+          <div id="clearOptionWrap" class="hidden">
+            <label class="field-label" for="clearScopeSelect">Clear scope</label>
+            <select id="clearScopeSelect" class="glass-select">
+              <option value="current">Current site / group sessions only</option>
+              <option value="all">All saved sessions everywhere</option>
+            </select>
+          </div>
+        </div>
+        <div class="sheet-footer">
+          <button class="capsule-btn capsule-glass capsule-sm" data-close-modal="confirmModal">Cancel</button>
+          <button id="confirmActionBtn" class="capsule-btn capsule-danger capsule-sm">Confirm</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SHEET: SOFTWARE UPDATE (OTA) -->
+    <div id="updateModal" class="sheet-modal">
+      <div class="sheet-backdrop" data-close-modal="updateModal"></div>
+      <div class="sheet-card sheet-card-lg">
+        <div class="sheet-header">
+          <h3>Software Update</h3>
+          <button class="sheet-close" data-close-modal="updateModal">&times;</button>
+        </div>
+        <div class="sheet-body" id="updateModalBody">
+          <div class="section-sub">Checking GitHub Releases…</div>
+        </div>
+        <div class="sheet-footer">
+          <button id="updateCheckAgainBtn" class="capsule-btn capsule-glass capsule-sm">Check Again</button>
+          <div class="spacer"></div>
+          <button id="updateOpenReleaseBtn" class="capsule-btn capsule-glass capsule-sm hidden">GitHub Release</button>
+          <button id="updateDownloadZipBtn" class="capsule-btn capsule-primary capsule-sm hidden">Download ZIP</button>
+          <button class="capsule-btn capsule-primary capsule-sm" id="updateCloseBtn" data-close-modal="updateModal">Done</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SHEET: ABOUT -->
+    <div id="aboutModal" class="sheet-modal">
+      <div class="sheet-backdrop" data-close-modal="aboutModal"></div>
+      <div class="sheet-card">
+        <div class="sheet-header">
+          <h3>Session Switcher Pro v2.2.0</h3>
+          <button class="sheet-close" data-close-modal="aboutModal">&times;</button>
+        </div>
+        <div class="sheet-body">
+          <p class="about-p">
+            Native Chrome Side Panel &amp; macOS Tahoe Liquid Glass session isolation engine crafted for strict modern ecosystems like <strong>muse.ai</strong> &amp; <strong>Meta</strong>.
+          </p>
+          <ul class="about-list">
+            <li>Docked Chrome Side Panel + instant Sidebar/Popup toggle</li>
+            <li>Cross-domain SSO Groups, CHIPS cookies &amp; full IndexedDB</li>
+            <li>Pre-boot atomic Restore Gate &amp; Auto-Save token sync</li>
+            <li>Quick Swap (<code>Alt+Shift+Q</code>), Shield Lock, JWT Decoder &amp; Undo Trash</li>
+            <li>GitHub Releases OTA Update Checker</li>
+          </ul>
+          <p class="about-p muted">100% local inside your browser. Update checks only query GitHub Releases API.</p>
+        </div>
+        <div class="sheet-footer">
+          <button id="aboutCheckUpdateBtn" class="capsule-btn capsule-glass capsule-sm">Check for Updates</button>
+          <div class="spacer"></div>
+          <button class="capsule-btn capsule-primary capsule-sm" data-close-modal="aboutModal">Done</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="../ui/index.js"></script>
+  </body>
+</html>
