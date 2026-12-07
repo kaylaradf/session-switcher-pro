@@ -5,6 +5,7 @@ import type {
   DeletedSessionEntry,
   ExtensionSettings,
   LiveToolsInspection,
+  PrivateWindowReport,
   ProtectedCookieRule,
   ScopeMode,
   SessionDetailView,
@@ -153,6 +154,12 @@ export const uiApi = {
     return sendCommand<SwitchReport>(MESSAGE_ACTIONS.JUMP_AND_SWITCH_SESSION, {
       sessionId,
       windowId
+    });
+  },
+  openInPrivateWindow(sessionId: string, sourceTabId?: number): Promise<PrivateWindowReport> {
+    return sendCommand<PrivateWindowReport>(MESSAGE_ACTIONS.OPEN_IN_PRIVATE_WINDOW, {
+      sessionId,
+      sourceTabId
     });
   },
   getLiveTools(tabId: number): Promise<LiveToolsInspection> {

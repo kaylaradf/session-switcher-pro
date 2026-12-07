@@ -1,8 +1,8 @@
 {
   "name": "session-switcher-v2",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
-  "description": "Session Switcher Pro v2.2.0 - macOS Tahoe Liquid Glass Side Panel & Popup multi-account manager with CHIPS, IndexedDB, Site Groups, Atomic Restore Gate & GitHub OTA Update Checker",
+  "description": "Session Switcher Pro v2.3.0 - macOS Tahoe Liquid Glass Side Panel & Popup multi-account manager with Side-by-Side Private Window launch, CHIPS, IndexedDB, Site Groups, Atomic Restore Gate & GitHub OTA Update Checker",
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit && tsc -p tsconfig.tests.json --noEmit",

@@ -169,6 +169,25 @@ export interface SwitchReport {
   durationMs: number;
 }
 
+export interface PrivateWindowReport {
+  sessionId: string;
+  sessionName: string;
+  needsIncognitoPermission?: boolean;
+  extensionSettingsUrl?: string;
+  windowId?: number;
+  tabId?: number;
+  finalUrl?: string;
+  restoredCookies: number;
+  skippedExpiredCookies: number;
+  failedCookies: number;
+  restoredOrigins: number;
+  restoredIdbDatabases: number;
+  parkedTabCount: number;
+  reusedIncognitoWindow: boolean;
+  warnings: string[];
+  durationMs: number;
+}
+
 export interface SiteContext {
   supported: boolean;
   url: string;
@@ -196,6 +215,7 @@ export interface SiteInspection extends SiteContext {
   tabId: number;
   windowId: number;
   incognito: boolean;
+  incognitoAllowed?: boolean;
   cookieStoreId: string;
   liveStats: LiveStats;
   sessions: SessionMeta[];

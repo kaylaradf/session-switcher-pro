@@ -383,13 +383,24 @@ def main():
                 })"""
             )
             assert update_res["success"] is True, update_res
-            assert update_res["data"]["currentVersion"] == "2.2.0", update_res
+            assert update_res["data"]["currentVersion"] == "2.3.0", update_res
             assert update_res["data"]["repo"] == "kaylaradf/session-switcher-pro", update_res
             print("[E2E] OTA Update Checker UI & RPC verified")
 
+            # 16. Verify Side-by-Side Private Window button & Incognito permission guide sheet
+            panel_page.click(".seg-btn[data-tab='site']")
+            priv_btn = panel_page.locator("button[data-action='private']").first
+            priv_btn.wait_for(state="visible", timeout=5000)
+            priv_btn.click()
+            # In default unpacked Playwright profile, Allow in Incognito is OFF -> guide modal should open cleanly
+            panel_page.wait_for_selector("#incognitoGuideModal.show", timeout=5000)
+            assert panel_page.locator("#incognitoOpenSettingsBtn").is_visible()
+            panel_page.click("#incognitoGuideModal .sheet-close")
+            print("[E2E] Side-by-Side Private Window launcher & Incognito guide modal verified")
+
             assert not app_errors, f"Uncaught app errors: {app_errors}"
             assert not ui_errors, f"Uncaught UI errors: {ui_errors}"
-            print("[E2E] ALL v2.2.0 REAL CHROMIUM E2E TESTS PASSED!")
+            print("[E2E] ALL v2.3.0 REAL CHROMIUM E2E TESTS PASSED!")
         finally:
             context.close()
             server.shutdown()

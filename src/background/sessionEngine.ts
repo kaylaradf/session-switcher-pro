@@ -20,6 +20,11 @@ import {
 } from "../shared/jwtUtils.js";
 import { computeSessionStats, migrateLegacySessionEntry } from "../shared/migration.js";
 import {
+  isBlankNewTabUrl,
+  resolvePrivateLaunchDomains,
+  resolvePrivateLaunchUrl
+} from "../shared/privateWindow.js";
+import {
   computeCookieFingerprint,
   computeSessionHealth
 } from "../shared/sessionHealth.js";
@@ -33,6 +38,7 @@ import type {
   ExtensionSettings,
   LegacySessionV1,
   LiveToolsInspection,
+  PrivateWindowReport,
   ProtectedCookieRule,
   ScopeMode,
   SessionDetailView,
@@ -222,16 +228,25 @@ export class SessionEngine {
   async inspectSite(tabId?: number): Promise<SiteInspection> {
     const { tab, context, storeId, settings, siteGroups } =
       await this.getContextForTab(tabId);
-    const [allMetas, activeMap, prevMap, viewMode, trash, protectedRules, updateStateRes] =
-      await Promise.all([
-        this.store.getAllSessionMetas(),
-        this.store.getActiveSessionsMap(),
-        this.store.getPreviousActiveMap(),
-        this.store.getViewMode(),
-        this.store.getTrash(),
-        this.store.getProtectedCookies(),
-        chrome.storage.local.get("v2_update_state")
-      ]);
+    const [
+      allMetas,
+      activeMap,
+      prevMap,
+      viewMode,
+      trash,
+      protectedRules,
+      updateStateRes,
+      incognitoAllowed
+    ] = await Promise.all([
+      this.store.getAllSessionMetas(),
+      this.store.getActiveSessionsMap(),
+      this.store.getPreviousActiveMap(),
+      this.store.getViewMode(),
+      this.store.getTrash(),
+      this.store.getProtectedCookies(),
+      chrome.storage.local.get("v2_update_state"),
+      chrome.extension.isAllowedIncognitoAccess().catch(() => false)
+    ]);
     const updateState = (updateStateRes.v2_update_state as SiteInspection["updateState"]) || null;
 
     if (!context.supported || typeof tab.id !== "number") {
@@ -240,6 +255,7 @@ export class SessionEngine {
         tabId: tab.id || -1,
         windowId: tab.windowId || -1,
         incognito: Boolean(tab.incognito),
+        incognitoAllowed,
         cookieStoreId: storeId,
         liveStats: {
           cookies: 0,
@@ -323,6 +339,7 @@ export class SessionEngine {
       tabId: tab.id,
       windowId: tab.windowId || -1,
       incognito: Boolean(tab.incognito),
+      incognitoAllowed,
       cookieStoreId: storeId,
       liveStats: {
         cookies: scopedCookies.length,
@@ -1233,6 +1250,269 @@ export class SessionEngine {
     });
 
     return this.switchToSession({ sessionId: params.sessionId, tabId: createdId });
+  }
+
+  async openSessionInPrivateWindow(params: {
+    sessionId: string;
+    sourceTabId?: number;
+  }): Promise<PrivateWindowReport> {
+    const startTime = Date.now();
+    const [allMetas, settings, siteGroups, incognitoAllowed] = await Promise.all([
+      this.store.getAllSessionMetas(),
+      this.store.getSettings(),
+      this.store.getSiteGroups(),
+      chrome.extension.isAllowedIncognitoAccess().catch(() => false)
+    ]);
+
+    const targetMeta = allMetas.find((m) => m.id === params.sessionId);
+    if (!targetMeta) {
+      throw new Error("Target session not found.");
+    }
+
+    if (!incognitoAllowed) {
+      return {
+        sessionId: targetMeta.id,
+        sessionName: targetMeta.name,
+        needsIncognitoPermission: true,
+        extensionSettingsUrl: `chrome://extensions/?id=${chrome.runtime.id}`,
+        restoredCookies: 0,
+        skippedExpiredCookies: 0,
+        failedCookies: 0,
+        restoredOrigins: 0,
+        restoredIdbDatabases: 0,
+        parkedTabCount: 0,
+        reusedIncognitoWindow: false,
+        warnings: [],
+        durationMs: Date.now() - startTime
+      };
+    }
+
+    const targetPayload = await this.store.getSessionPayload(params.sessionId);
+    if (!targetPayload) {
+      throw new Error("Saved session payload is missing or corrupted.");
+    }
+
+    return this.withSiteLock(`incognito:${targetMeta.siteKey}`, async () => {
+      const warnings: string[] = [];
+      const exactOnly = targetMeta.scopeMode === "exact";
+      const allScopeDomains = resolvePrivateLaunchDomains(targetMeta, siteGroups);
+
+      let sourceUrl: string | undefined;
+      if (typeof params.sourceTabId === "number" && params.sourceTabId > 0) {
+        try {
+          const srcTab = await chrome.tabs.get(params.sourceTabId);
+          sourceUrl = srcTab.url;
+        } catch {
+          // ignore closed source tab
+        }
+      }
+
+      const finalUrl = resolvePrivateLaunchUrl({
+        targetMeta,
+        scopeDomains: allScopeDomains,
+        sourceUrl,
+        navigationMode: settings.navigationMode
+      });
+
+      let targetOrigin = "";
+      let rootDomain = allScopeDomains[0] || targetMeta.domains[0] || "localhost";
+      try {
+        const parsed = new URL(finalUrl);
+        targetOrigin = parsed.origin;
+        rootDomain = parsed.hostname;
+      } catch {
+        targetOrigin = `https://${rootDomain}`;
+      }
+
+      const switchingBaseUrl = chrome.runtime.getURL("pages/switching.html");
+      const parkingUrl =
+        `${switchingBaseUrl}?name=${encodeURIComponent(`${targetMeta.name} (Private)`)}` +
+        `&theme=${encodeURIComponent(settings.theme)}`;
+
+      // 1. Find existing Incognito window or create a new one
+      const allWindows = await chrome.windows.getAll({ populate: true });
+      const existingIncognitoWin = allWindows.find((w) => w.incognito && typeof w.id === "number");
+      let reusedIncognitoWindow = false;
+      let primaryTab: chrome.tabs.Tab | undefined;
+      let targetWindowId: number | undefined;
+      const siblingTabsToPark: Array<{ tab: chrome.tabs.Tab; origUrl: string }> = [];
+
+      if (existingIncognitoWin && typeof existingIncognitoWin.id === "number") {
+        reusedIncognitoWindow = true;
+        targetWindowId = existingIncognitoWin.id;
+        const incTabs = existingIncognitoWin.tabs || [];
+
+        // Park any existing incognito tabs matching the target scope so they cannot race cookies
+        for (const t of incTabs) {
+          if (typeof t.id !== "number" || !t.url) continue;
+          if (!t.url.startsWith("http://") && !t.url.startsWith("https://")) continue;
+          try {
+            const host = new URL(t.url).hostname.toLowerCase();
+            if (allScopeDomains.some((d) => isDomainMatch(host, d, exactOnly))) {
+              siblingTabsToPark.push({ tab: t, origUrl: t.url });
+            }
+          } catch {
+            // ignore
+          }
+        }
+
+        const blankTab = incTabs.length === 1 && isBlankNewTabUrl(incTabs[0].url) ? incTabs[0] : undefined;
+        if (blankTab && typeof blankTab.id === "number") {
+          const waitP = waitForTabNavigationDone(blankTab.id, switchingBaseUrl, 3000);
+          primaryTab = await chrome.tabs.update(blankTab.id, { url: parkingUrl, active: true });
+          await waitP;
+        } else {
+          primaryTab = await chrome.tabs.create({
+            windowId: existingIncognitoWin.id,
+            url: parkingUrl,
+            active: true
+          });
+          if (typeof primaryTab.id === "number") {
+            await waitForTabNavigationDone(primaryTab.id, switchingBaseUrl, 3000);
+          }
+        }
+
+        await chrome.windows.update(existingIncognitoWin.id, { focused: true }).catch(() => {});
+      } else {
+        const createdWin = await chrome.windows.create({
+          incognito: true,
+          url: parkingUrl,
+          focused: true
+        });
+        targetWindowId = createdWin?.id;
+        primaryTab = createdWin?.tabs?.[0];
+        if (!primaryTab || typeof primaryTab.id !== "number") {
+          throw new Error("Could not create Private (Incognito) window.");
+        }
+        await waitForTabNavigationDone(primaryTab.id, switchingBaseUrl, 3500);
+      }
+
+      if (!primaryTab || typeof primaryTab.id !== "number") {
+        throw new Error("Could not initialize Private window tab.");
+      }
+
+      // Park any matching sibling incognito tabs on switching.html
+      if (siblingTabsToPark.length > 0 && settings.parkAllMatchingTabs) {
+        await Promise.all(
+          siblingTabsToPark.map(async ({ tab: sib }) => {
+            if (typeof sib.id !== "number" || sib.id === primaryTab!.id) return;
+            const waitP = waitForTabNavigationDone(sib.id, switchingBaseUrl, 2500);
+            await chrome.tabs.update(sib.id, { url: parkingUrl }).catch(() => {});
+            await waitP;
+          })
+        );
+      }
+
+      // 2. Resolve Incognito cookieStoreId & wipe ONLY Incognito cookies for this scope
+      const incognitoStoreId = await this.cookies.resolveCookieStoreId(primaryTab.id, true);
+      const cookieClearRes = await this.cookies.clearCookiesForScope(
+        allScopeDomains,
+        exactOnly,
+        incognitoStoreId
+      );
+      warnings.push(...cookieClearRes.warnings);
+
+      // 3. Inject saved session cookies into Incognito cookieStoreId (Normal window untouched)
+      const restoreRes = await this.cookies.restoreCookies(
+        targetPayload.cookies || [],
+        incognitoStoreId,
+        rootDomain
+      );
+      warnings.push(...restoreRes.warnings);
+
+      // 4. Arm Pre-Boot Atomic Restore Gate for Incognito tab(s) (restores LS, SS, IDB)
+      const jobsInput: Array<{
+        tabId: number;
+        targetOrigin: string;
+        finalUrl: string;
+        clearCachesAndSW: boolean;
+        originsStorage: SessionPayload["originsStorage"];
+      }> = [
+        {
+          tabId: primaryTab.id,
+          targetOrigin,
+          finalUrl,
+          clearCachesAndSW: settings.clearCachesAndSW,
+          originsStorage: targetPayload.originsStorage || {}
+        }
+      ];
+
+      if (settings.parkAllMatchingTabs) {
+        for (const { tab: sib, origUrl } of siblingTabsToPark) {
+          if (typeof sib.id !== "number" || sib.id === primaryTab.id) continue;
+          let sibOrigin = targetOrigin;
+          try {
+            sibOrigin = new URL(origUrl).origin;
+          } catch {
+            // fallback
+          }
+          jobsInput.push({
+            tabId: sib.id,
+            targetOrigin: sibOrigin,
+            finalUrl: origUrl,
+            clearCachesAndSW: settings.clearCachesAndSW,
+            originsStorage: targetPayload.originsStorage || {}
+          });
+        }
+      }
+
+      const matchPatterns = buildMatchPatternsForDomains(allScopeDomains, exactOnly);
+      const gatesDonePromise = this.restoreGate.waitForAllGatesCompleted(10000);
+      await this.restoreGate.armRestoreGate(jobsInput, matchPatterns);
+
+      // 5. Navigate Incognito tab(s) to target URL -> Restore Gate injects storage at document_start
+      await Promise.all(
+        jobsInput.map((job) =>
+          chrome.tabs.update(job.tabId, { url: job.finalUrl }).catch(() => {})
+        )
+      );
+
+      await gatesDonePromise;
+
+      // 6. Update lastUsed without altering normal window's activeSessionId
+      const updatedMetas = await this.store.getAllSessionMetas();
+      const metaToTouch = updatedMetas.find((m) => m.id === targetMeta.id);
+      if (metaToTouch) {
+        metaToTouch.lastUsed = Date.now();
+        await this.store.saveAllSessionMetas(updatedMetas);
+      }
+
+      // Set subtle badge on the Incognito tab so user knows which profile is running there
+      try {
+        await chrome.action.setBadgeText({
+          tabId: primaryTab.id,
+          text: String(targetMeta.order)
+        });
+        await chrome.action.setBadgeBackgroundColor({
+          tabId: primaryTab.id,
+          color: targetMeta.color || "#7C3AED"
+        });
+      } catch {
+        // ignore badge error
+      }
+
+      const restoredIdbDatabases = Object.values(targetPayload.originsStorage || {}).reduce(
+        (sum, snap) => sum + (snap.indexedDB?.length || 0),
+        0
+      );
+
+      return {
+        sessionId: targetMeta.id,
+        sessionName: targetMeta.name,
+        windowId: targetWindowId,
+        tabId: primaryTab.id,
+        finalUrl,
+        restoredCookies: restoreRes.restored,
+        skippedExpiredCookies: restoreRes.skippedExpired,
+        failedCookies: restoreRes.failed,
+        restoredOrigins: Object.keys(targetPayload.originsStorage || {}).length,
+        restoredIdbDatabases,
+        parkedTabCount: jobsInput.length,
+        reusedIncognitoWindow,
+        warnings,
+        durationMs: Date.now() - startTime
+      };
+    });
   }
 
   async getLiveTools(tabId?: number): Promise<LiveToolsInspection> {

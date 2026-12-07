@@ -35,6 +35,8 @@ class TahoeSessionApp {
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private isBusy = false;
   private refreshDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingPrivateSessionId: string | null = null;
+  private pendingIncognitoSettingsUrl: string | null = null;
 
   async init(): Promise<void> {
     this.mountStaticIcons();
@@ -341,6 +343,7 @@ class TahoeSessionApp {
         const id = btn.getAttribute("data-session-id");
         if (!id || !action) return;
         if (action === "pin") void this.handleTogglePin(id);
+        else if (action === "private") void this.handleOpenInPrivateWindow(id);
         else if (action === "sync") void this.handleSyncSession(id);
         else if (action === "duplicate") void this.handleDuplicateSession(id);
         else if (action === "inspect") void this.handleInspectSession(id);
@@ -381,6 +384,7 @@ class TahoeSessionApp {
             ${tagsHtml}
           </div>
           <div class="card-actions">
+            <button class="row-btn" data-action="private" data-session-id="${escapeHtml(s.id)}" title="Open side-by-side in Private Window">${ICONS.privateWindow}</button>
             <button class="row-btn ${s.pinned ? "pinned" : ""}" data-action="pin" data-session-id="${escapeHtml(s.id)}" title="${s.pinned ? "Unpin" : "Pin to top"}">${s.pinned ? ICONS.pinFilled : ICONS.pin}</button>
             <button class="row-btn" data-action="sync" data-session-id="${escapeHtml(s.id)}" title="Sync with live browser state">${ICONS.sync}</button>
             <button class="row-btn" data-action="duplicate" data-session-id="${escapeHtml(s.id)}" title="Duplicate session">${ICONS.copy}</button>
@@ -458,6 +462,7 @@ class TahoeSessionApp {
                     <div class="cookie-name" style="font-family:var(--font-sans)">${escapeHtml(s.name)} ${s.id === grp.activeSessionId ? `<span class="active-dot-badge">Active</span>` : ""}</div>
                     <div class="cookie-sub">${s.stats.cookies} cookies · ${formatRelativeTime(s.lastUsed)}</div>
                   </div>
+                  <button class="row-btn" data-vault-private-id="${escapeHtml(s.id)}" title="Open side-by-side in Private Window">${ICONS.privateWindow}</button>
                   <span class="icon-inline" title="Jump to tab &amp; switch">${ICONS.arrowUpRight}</span>
                 </div>`
               )
@@ -466,8 +471,17 @@ class TahoeSessionApp {
         )
         .join("");
 
+      container.querySelectorAll<HTMLButtonElement>("[data-vault-private-id]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const id = btn.getAttribute("data-vault-private-id");
+          if (id) void this.handleOpenInPrivateWindow(id);
+        });
+      });
+
       container.querySelectorAll<HTMLElement>("[data-jump-id]").forEach((row) => {
-        row.addEventListener("click", () => {
+        row.addEventListener("click", (e) => {
+          if ((e.target as HTMLElement).closest("[data-vault-private-id]")) return;
           const id = row.getAttribute("data-jump-id");
           if (id) void this.handleJumpAndSwitch(id);
         });
@@ -776,6 +790,44 @@ class TahoeSessionApp {
         this.showToast(parts.join(" · "), "success");
       }
       await this.refresh();
+    } catch (err) {
+      this.showToast(err instanceof Error ? err.message : String(err), "error");
+    } finally {
+      this.setLoading(false);
+    }
+  }
+
+  private async handleOpenInPrivateWindow(sessionId: string): Promise<void> {
+    if (this.isBusy) return;
+    const target =
+      this.ui.inspection?.sessions.find((s) => s.id === sessionId) ||
+      this.ui.vault.flatMap((g) => g.sessions).find((s) => s.id === sessionId);
+    this.setLoading(true, `Opening ${target?.name || "session"} in Private Window…`);
+    try {
+      const report = await uiApi.openInPrivateWindow(
+        sessionId,
+        this.ui.tabId !== null ? this.ui.tabId : undefined
+      );
+      if (report.needsIncognitoPermission) {
+        this.pendingPrivateSessionId = sessionId;
+        this.pendingIncognitoSettingsUrl =
+          report.extensionSettingsUrl || `chrome://extensions/?id=${chrome.runtime.id}`;
+        this.openModal("incognitoGuideModal");
+        return;
+      }
+
+      const parts = [
+        `Opened "${report.sessionName}" in Private Window`,
+        `${report.restoredCookies} cookies`
+      ];
+      if (report.restoredIdbDatabases > 0) {
+        parts.push(`${report.restoredIdbDatabases} IDB`);
+      }
+      if (report.warnings.length > 0) {
+        this.showToast(`${parts.join(" · ")} (${report.warnings.length} warnings)`, "warning");
+      } else {
+        this.showToast(parts.join(" · "), "success");
+      }
     } catch (err) {
       this.showToast(err instanceof Error ? err.message : String(err), "error");
     } finally {
@@ -1419,6 +1471,18 @@ class TahoeSessionApp {
       $("updateBanner").classList.add("hidden");
       if (latest) {
         await uiApi.dismissUpdate(latest);
+      }
+    });
+
+    $("incognitoOpenSettingsBtn").addEventListener("click", () => {
+      const url =
+        this.pendingIncognitoSettingsUrl || `chrome://extensions/?id=${chrome.runtime.id}`;
+      chrome.tabs.create({ url }).catch(() => {});
+    });
+    $("incognitoRetryBtn").addEventListener("click", () => {
+      this.closeModal("incognitoGuideModal");
+      if (this.pendingPrivateSessionId) {
+        void this.handleOpenInPrivateWindow(this.pendingPrivateSessionId);
       }
     });
 

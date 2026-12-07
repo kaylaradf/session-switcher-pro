@@ -14,6 +14,7 @@ A modern Chrome MV3 multi-account session manager engineered for strict single-p
 
 ### macOS Tahoe UI & Power Tools
 - **Native Chrome Side Panel + Popup Toggle**: Dock in the browser sidebar (`chrome.sidePanel`) or switch to classic popup mode anytime.
+- **Side-by-Side Private Window**: Launch any saved account into an isolated Incognito window (cookies + `localStorage` + `sessionStorage` + `IndexedDB`) so you can run **2 accounts of the same site simultaneously** without affecting your normal window.
 - **Light & Dark Liquid Glass Themes**: Auto-follows system appearance or toggle manually.
 - **All-Sites Vault & Jump-and-Switch**: Search and switch saved accounts across all domains from one place.
 - **Quick Swap Shortcut**: Press `Alt+Shift+Q` (macOS: `Option+Shift+Q`) to instantly swap between your two most recent accounts.

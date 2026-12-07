@@ -169,6 +169,13 @@ export class MessageRouter {
             typeof message.windowId === "number" ? message.windowId : undefined
         });
 
+      case MESSAGE_ACTIONS.OPEN_IN_PRIVATE_WINDOW:
+        return this.engine.openSessionInPrivateWindow({
+          sessionId: String(message.sessionId),
+          sourceTabId:
+            typeof message.sourceTabId === "number" ? message.sourceTabId : undefined
+        });
+
       case MESSAGE_ACTIONS.GET_LIVE_TOOLS:
         return this.engine.getLiveTools(
           typeof message.tabId === "number" ? message.tabId : undefined

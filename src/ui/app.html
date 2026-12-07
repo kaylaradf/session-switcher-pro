@@ -511,12 +511,39 @@
       </div>
     </div>
 
+    <!-- SHEET: PRIVATE WINDOW PERMISSION GUIDE -->
+    <div id="incognitoGuideModal" class="sheet-modal">
+      <div class="sheet-backdrop" data-close-modal="incognitoGuideModal"></div>
+      <div class="sheet-card">
+        <div class="sheet-header">
+          <h3>Enable Private Window Access</h3>
+          <button class="sheet-close" data-close-modal="incognitoGuideModal">&times;</button>
+        </div>
+        <div class="sheet-body">
+          <p class="about-p">
+            To open a second account side-by-side in an isolated <strong>Private (Incognito) Window</strong>, Chrome requires a one-time permission toggle:
+          </p>
+          <ol class="about-list">
+            <li>Click <strong>Open Extension Settings</strong> below.</li>
+            <li>Scroll down and turn ON <strong>Allow in Incognito</strong>.</li>
+            <li>Return here and click <strong>Retry Launch</strong>.</li>
+          </ol>
+          <p class="about-p muted">Your normal browser window stays untouched while the second account runs in Private mode.</p>
+        </div>
+        <div class="sheet-footer">
+          <button id="incognitoOpenSettingsBtn" class="capsule-btn capsule-primary capsule-sm">Open Extension Settings</button>
+          <div class="spacer"></div>
+          <button id="incognitoRetryBtn" class="capsule-btn capsule-glass capsule-sm">Retry Launch</button>
+        </div>
+      </div>
+    </div>
+
     <!-- SHEET: ABOUT -->
     <div id="aboutModal" class="sheet-modal">
       <div class="sheet-backdrop" data-close-modal="aboutModal"></div>
       <div class="sheet-card">
         <div class="sheet-header">
-          <h3>Session Switcher Pro v2.2.0</h3>
+          <h3>Session Switcher Pro v2.3.0</h3>
           <button class="sheet-close" data-close-modal="aboutModal">&times;</button>
         </div>
         <div class="sheet-body">
@@ -525,6 +552,7 @@
           </p>
           <ul class="about-list">
             <li>Docked Chrome Side Panel + instant Sidebar/Popup toggle</li>
+            <li>Side-by-Side Private Window launcher (run 2 accounts simultaneously)</li>
             <li>Cross-domain SSO Groups, CHIPS cookies &amp; full IndexedDB</li>
             <li>Pre-boot atomic Restore Gate &amp; Auto-Save token sync</li>
             <li>Quick Swap (<code>Alt+Shift+Q</code>), Shield Lock, JWT Decoder &amp; Undo Trash</li>
